@@ -33,6 +33,45 @@ pub static LEVEL_FATAL: &[u8] = b"\x1b[94m\x1b[1m   FATAL\x1b[0m\x1b[39m";
 pub static LEVEL_CRITICAL: &[u8] = b"\x1b[94m\x1b[1mCRITICAL\x1b[0m\x1b[39m";
 pub static JSON_HEADER: &[u8] = b"\x1b[94m\x1b[1m    json\x1b[0m\x1b[39m";
 
+/// Plain (color-free) fallbacks for the constants above, used when stdout is
+/// not a terminal. Same right-alignment to LEVEL_WIDTH.
+pub static LEVEL_TRACE_PLAIN: &[u8] = b"   TRACE";
+pub static LEVEL_DEBUG_PLAIN: &[u8] = b"   DEBUG";
+pub static LEVEL_INFO_PLAIN: &[u8] = b"    INFO";
+pub static LEVEL_WARN_PLAIN: &[u8] = b"    WARN";
+pub static LEVEL_ERROR_PLAIN: &[u8] = b"   ERROR";
+pub static LEVEL_FATAL_PLAIN: &[u8] = b"   FATAL";
+pub static LEVEL_CRITICAL_PLAIN: &[u8] = b"CRITICAL";
+pub static JSON_HEADER_PLAIN: &[u8] = b"    json";
+
+/// Pick the colored or plain version of a precompiled byte constant.
+fn pick<'a>(colored: &'a [u8], plain: &'a [u8]) -> &'a [u8] {
+    if crate::colors::colors_enabled() {
+        colored
+    } else {
+        plain
+    }
+}
+
+/// Get pre-compiled ANSI bytes for a log level, with fallback formatting
+pub fn get_level_bytes(level: &str) -> &'static [u8] {
+    match level.to_uppercase().as_str() {
+        "TRACE" => pick(LEVEL_TRACE, LEVEL_TRACE_PLAIN),
+        "DEBUG" => pick(LEVEL_DEBUG, LEVEL_DEBUG_PLAIN),
+        "INFO" => pick(LEVEL_INFO, LEVEL_INFO_PLAIN),
+        "WARN" | "WARNING" => pick(LEVEL_WARN, LEVEL_WARN_PLAIN),
+        "ERROR" => pick(LEVEL_ERROR, LEVEL_ERROR_PLAIN),
+        "FATAL" => pick(LEVEL_FATAL, LEVEL_FATAL_PLAIN),
+        "CRITICAL" | "CRIT" => pick(LEVEL_CRITICAL, LEVEL_CRITICAL_PLAIN),
+        _ => pick(LEVEL_INFO, LEVEL_INFO_PLAIN), // Default fallback
+    }
+}
+
+/// The JSON header cell, colored or plain.
+pub fn get_json_header_bytes() -> &'static [u8] {
+    pick(JSON_HEADER, JSON_HEADER_PLAIN)
+}
+
 /// Pre-compiled ANSI escape sequences for timestamp formatting
 pub static TIMESTAMP_START: &[u8] = b"\x1b[94m"; // blue color
 pub static TIMESTAMP_END: &[u8] = b"\x1b[39m"; // reset to default color
@@ -40,20 +79,6 @@ pub static TIMESTAMP_END: &[u8] = b"\x1b[39m"; // reset to default color
 /// Pre-compiled ANSI escape sequences for request_id formatting
 pub static REQUEST_ID_START: &[u8] = b"\x1b[93m\x1b[1m"; // bright_yellow
 pub static REQUEST_ID_END: &[u8] = b"\x1b[0m\x1b[39m"; // reset
-
-/// Get pre-compiled ANSI bytes for a log level, with fallback formatting
-pub fn get_level_bytes(level: &str) -> &'static [u8] {
-    match level.to_uppercase().as_str() {
-        "TRACE" => LEVEL_TRACE,
-        "DEBUG" => LEVEL_DEBUG,
-        "INFO" => LEVEL_INFO,
-        "WARN" | "WARNING" => LEVEL_WARN,
-        "ERROR" => LEVEL_ERROR,
-        "FATAL" => LEVEL_FATAL,
-        "CRITICAL" | "CRIT" => LEVEL_CRITICAL,
-        _ => LEVEL_INFO, // Default fallback
-    }
-}
 
 /// Append `count` spaces to `buffer`. A small helper so call sites don't
 /// repeat the `buffer.resize(buffer.len() + count, b' ')` idiom.
@@ -67,9 +92,14 @@ pub fn pad_spaces(buffer: &mut BytesMut, count: usize) {
 pub fn write_timestamp_column(buffer: &mut BytesMut, timestamp: &jiff::Timestamp) {
     let timestamp_str = timestamp.strftime("%F-%T").to_string();
 
-    buffer.extend_from_slice(TIMESTAMP_START);
+    let colored = crate::colors::colors_enabled();
+    if colored {
+        buffer.extend_from_slice(TIMESTAMP_START);
+    }
     buffer.extend_from_slice(timestamp_str.as_bytes());
-    buffer.extend_from_slice(TIMESTAMP_END);
+    if colored {
+        buffer.extend_from_slice(TIMESTAMP_END);
+    }
 
     pad_spaces(buffer, MODULE_WIDTH.saturating_sub(timestamp_str.len()));
     buffer.extend_from_slice(COL_SEP.as_bytes());
@@ -79,9 +109,14 @@ pub fn write_timestamp_column(buffer: &mut BytesMut, timestamp: &jiff::Timestamp
 /// and left-padding. Format: bright_yellow + request_id + reset + padding to
 /// MODULE_WIDTH + COL_SEP.
 pub fn write_request_id_column(buffer: &mut BytesMut, request_id: &str) {
-    buffer.extend_from_slice(REQUEST_ID_START);
+    let colored = crate::colors::colors_enabled();
+    if colored {
+        buffer.extend_from_slice(REQUEST_ID_START);
+    }
     buffer.extend_from_slice(request_id.as_bytes());
-    buffer.extend_from_slice(REQUEST_ID_END);
+    if colored {
+        buffer.extend_from_slice(REQUEST_ID_END);
+    }
 
     pad_spaces(buffer, MODULE_WIDTH.saturating_sub(request_id.len()));
     buffer.extend_from_slice(COL_SEP.as_bytes());
@@ -156,6 +191,21 @@ pub fn write_cells_with_padding(buffer: &mut BytesMut, cells: &[String], metrics
 /// null=red. Arrays render their elements comma-joined; objects render as
 /// `{ k=v, … }`.
 pub fn colorize_json_value(value: &serde_json::Value) -> String {
+    if !crate::colors::colors_enabled() {
+        return match value {
+            Value::String(text) => format!("\"{text}\""),
+            Value::Array(values) => values.iter().map(colorize_json_value).collect::<Vec<_>>().join(", "),
+            Value::Object(object) => {
+                let inner = object
+                    .iter()
+                    .map(|(k, v)| colorize_map_entry(k, v))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("{{ {inner} }}")
+            }
+            other => other.to_string(),
+        };
+    }
     match value {
         Value::Null => "null".red().to_string(),
         Value::Bool(b) => b.cyan().to_string(),
@@ -182,7 +232,11 @@ pub fn colorize_map_entry(key: &str, value: &serde_json::Value) -> String {
     if let Value::Array(values) = value {
         return values.iter().map(colorize_json_value).collect::<Vec<_>>().join(", ");
     }
-    format!("{}={}", key.dimmed(), colorize_json_value(value))
+    if crate::colors::colors_enabled() {
+        format!("{}={}", key.dimmed(), colorize_json_value(value))
+    } else {
+        format!("{key}={}", colorize_json_value(value))
+    }
 }
 
 /// Write a continuation line: `padding` spaces, the column separator, and

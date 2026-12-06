@@ -86,7 +86,7 @@ impl PrettyPrintable for &GenericJson {
     fn write(&self, buffer: &mut BytesMut) -> usize {
         let metrics = LayoutMetrics::current();
 
-        buffer.extend_from_slice(JSON_HEADER);
+        buffer.extend_from_slice(get_json_header_bytes());
         if metrics.show_time {
             // Pad past the (omitted) timestamp column so cells start at the
             // same column they'd start at if a timestamp were shown.
@@ -129,7 +129,7 @@ impl PrettyPrintable for &Timestamped {
     fn write(&self, buffer: &mut BytesMut) -> usize {
         let metrics = LayoutMetrics::current();
 
-        buffer.extend_from_slice(JSON_HEADER);
+        buffer.extend_from_slice(get_json_header_bytes());
         if metrics.show_time {
             buffer.extend_from_slice(b" ");
             write_timestamp_column(buffer, &self.timestamp);

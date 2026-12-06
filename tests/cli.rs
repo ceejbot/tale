@@ -91,6 +91,21 @@ fn assert_stdout_free_of_diagnostics(out: &Output) {
     );
 }
 
+/// When stdout is not a TTY, no ANSI escapes may appear in stdout, so piped
+/// output is clean text for downstream tools.
+#[test]
+fn piped_output_has_no_ansi_colors() {
+    let out = run(&[&fixture("mixed_json_types.log")], None);
+    assert_success(&out);
+    assert!(
+        !out.stdout.contains(&0x1b),
+        "stdout contains ANSI escapes while piped:\n{}",
+        stdout(&out)
+    );
+    // The content itself is unchanged, just uncolored.
+    assert!(stdout(&out).contains("Service starting up"), ":\n{}", stdout(&out));
+}
+
 #[test]
 fn reads_entire_file() {
     let out = run(&[&fixture("just_loglines.log")], None);

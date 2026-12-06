@@ -19,6 +19,7 @@ use bytes::{Buf, BytesMut};
 use logpatterns::*;
 use miette::{IntoDiagnostic, Result};
 
+pub mod colors;
 pub mod config;
 pub(crate) mod defaults;
 pub(crate) mod errors;

@@ -222,22 +222,55 @@ impl PrettyPrintable for LogfmtLine {
         const SKIP_KEYS: &[&str] = &["level", "lvl", "severity", "message", "msg", "timestamp", "ts", "time"];
 
         let mut cells = Vec::new();
+        let colored = crate::colors::colors_enabled();
         for (key, value) in &self.pairs {
             if SKIP_KEYS.contains(&key.as_str()) {
                 continue;
             }
             let formatted_value = match value {
-                LogValue::String(s) => s.green().to_string(),
-                LogValue::Int(i) => i.bright_magenta().to_string(),
-                LogValue::Float(f) => f.bright_magenta().to_string(),
-                LogValue::Timestamp(ts) => ts.blue().to_string(),
+                LogValue::String(s) => {
+                    if colored {
+                        s.green().to_string()
+                    } else {
+                        s.clone()
+                    }
+                }
+                LogValue::Int(i) => {
+                    if colored {
+                        i.bright_magenta().to_string()
+                    } else {
+                        i.to_string()
+                    }
+                }
+                LogValue::Float(f) => {
+                    if colored {
+                        f.bright_magenta().to_string()
+                    } else {
+                        f.to_string()
+                    }
+                }
+                LogValue::Timestamp(ts) => {
+                    if colored {
+                        ts.blue().to_string()
+                    } else {
+                        ts.to_string()
+                    }
+                }
             };
-            cells.push(format!("{}={}", key.dimmed(), formatted_value));
+            if colored {
+                cells.push(format!("{}={}", key.dimmed(), formatted_value));
+            } else {
+                cells.push(format!("{key}={formatted_value}"));
+            }
         }
 
         // Add bare strings if any
         for bare_str in &self.bare {
-            cells.push(bare_str.cyan().to_string());
+            if colored {
+                cells.push(bare_str.cyan().to_string());
+            } else {
+                cells.push(bare_str.clone());
+            }
         }
 
         cells

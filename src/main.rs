@@ -9,7 +9,7 @@ use miette::Result as MietteResult;
 use tale_ndjson::config::{CliOptions, ConfigOpts, InputMode};
 #[cfg(debug_assertions)]
 use tale_ndjson::json_profiler;
-use tale_ndjson::{config, multiplexed, readers};
+use tale_ndjson::{colors, config, multiplexed, readers};
 
 /// CLI argument struct. Lives in the binary crate so the library doesn't pull
 /// clap into its public surface; see `tale_ndjson::config::CliOptions` for the
@@ -142,6 +142,9 @@ fn v3_styles() -> Styles {
 /// Parse our options and do the thing.
 #[tokio::main]
 async fn main() -> MietteResult<()> {
+    // Decide color support before any formatting happens.
+    colors::detect_colors();
+
     let args = Args::parse();
 
     if let Some(shell) = args.completions {
