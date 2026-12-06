@@ -206,7 +206,8 @@ impl PrettyPrintable for LogfmtLine {
     }
 
     fn cells(&self) -> Vec<String> {
-        // Skip the primary fields we already displayed (level, message, timestamp)
+        // Skip the primary fields we already displayed (level, message,
+        // timestamp)
         const SKIP_KEYS: &[&str] = &["level", "lvl", "severity", "message", "msg", "timestamp", "ts", "time"];
 
         let mut cells = Vec::new();

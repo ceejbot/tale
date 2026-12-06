@@ -112,7 +112,8 @@ impl<'a> StdinProcessor<'a> {
 
     /// Process leftover bytes from a partial read, then continue.
     pub fn handle_overshoot(&mut self, overshoot: &[u8]) -> Result<()> {
-        // Process any complete lines in the overshoot buffer using byte operations
+        // Process any complete lines in the overshoot buffer using byte
+        // operations
         let mut start = 0;
         for (i, &byte) in overshoot.iter().enumerate() {
             if byte == b'\n' {
@@ -174,7 +175,8 @@ impl<'a> StdinProcessor<'a> {
         while lines_skipped < count {
             match self.read_line()? {
                 0 => {
-                    // EOF reached before skipping enough lines - nothing to output
+                    // EOF reached before skipping enough lines - nothing to
+                    // output
                     return Ok(());
                 }
                 _ => {
@@ -200,7 +202,8 @@ impl<'a> StdinProcessor<'a> {
             let bytes_to_consume = std::cmp::min(bytes_read as u64, to_skip - bytes_skipped);
             bytes_skipped += bytes_to_consume;
 
-            // If we read more than we needed to skip, we need to handle the overshoot
+            // If we read more than we needed to skip, we need to handle the
+            // overshoot
             if bytes_skipped == to_skip && bytes_to_consume < bytes_read as u64 {
                 let overshoot_start = bytes_to_consume as usize;
                 let overshoot = &buffer[overshoot_start..bytes_read];

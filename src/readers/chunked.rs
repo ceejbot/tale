@@ -240,7 +240,8 @@ impl FileProcessor for ChunkedFileReader {
 
                         // Check if we've skipped enough lines
                         if lines_skipped + lines_in_chunk == count {
-                            // We need to keep the rest of this chunk for processing
+                            // We need to keep the rest of this chunk for
+                            // processing
                             // Save the unprocessed portion as pending data
                             let position_after_newline = i + 1;
                             if position_after_newline < chunk.data.len() {
@@ -254,17 +255,20 @@ impl FileProcessor for ChunkedFileReader {
                 // Entire chunk was consumed
                 lines_skipped += lines_in_chunk;
 
-                // If this chunk didn't end with a newline and we haven't skipped enough lines
-                // yet, we need to keep any partial line for the next iteration
+                // If this chunk didn't end with a newline and we haven't
+                // skipped enough lines yet, we need to keep any
+                // partial line for the next iteration
                 if !chunk.ends_at_line_boundary && lines_skipped < count {
                     if let Some(last_nl) = last_newline_pos {
-                        // Keep everything after the last newline as pending data
+                        // Keep everything after the last newline as pending
+                        // data
                         let after_last_newline = last_nl + 1;
                         if after_last_newline < chunk.data.len() {
                             self.pending_data = chunk.data[after_last_newline..].to_vec();
                         }
                     } else {
-                        // No newlines in this chunk, keep the entire chunk as pending
+                        // No newlines in this chunk, keep the entire chunk as
+                        // pending
                         self.pending_data = chunk.data;
                     }
                 }

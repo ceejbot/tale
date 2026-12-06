@@ -52,7 +52,7 @@ pub mod memimpl {
             .with_cpu(cpu)
             .with_memory(memory)
             .with_processes(processes);
-        Mutex::new(sysinfo::System::new_with_specifics(refreshes))
+        Mutex::new(sysinfo::System::new_with_specifics(refreshes).expect("unable to create a sysinfo at startup"))
     });
     pub fn system() -> std::sync::MutexGuard<'static, System> {
         SYSTEM

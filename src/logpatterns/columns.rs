@@ -65,7 +65,8 @@ pub fn write_columns(buffer: &mut BytesMut, cells: &[String], width: usize, padd
     match tw.into_inner() {
         Ok(result) => buffer.extend_from_slice(&result),
         Err(_) => {
-            // Fallback: write cells space-separated (should never happen with Vec<u8>)
+            // Fallback: write cells space-separated (should never happen with
+            // Vec<u8>)
             for (i, cell) in cells.iter().enumerate() {
                 if i > 0 {
                     buffer.extend_from_slice(b" ");
@@ -406,7 +407,8 @@ mod tests {
             let line0_parts: Vec<&str> = lines[0].split_whitespace().collect();
             let line1_parts: Vec<&str> = lines[1].split_whitespace().collect();
 
-            // Both lines should have the same column count (except possibly the last row)
+            // Both lines should have the same column count (except possibly the
+            // last row)
             if line0_parts.len() == line1_parts.len() {
                 // The second column should start at the same byte offset
                 let col1_start_0 = lines[0].find(line0_parts[1]);

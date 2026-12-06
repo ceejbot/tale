@@ -60,7 +60,8 @@ impl<'a> SourcedLine<'a> {
             // If we have a timestamp, use it for sorting
             SortKey::Timestamp(*ts)
         } else {
-            // If no timestamp, sort by file path and line number to maintain file order
+            // If no timestamp, sort by file path and line number to maintain
+            // file order
             SortKey::FileOrder {
                 file: self.source_file.clone(),
                 line: self.line_number,
@@ -115,8 +116,9 @@ impl Ord for SortKey {
             // Mixed: Need to be smart about this
             (SortKey::Timestamp(_), SortKey::FileOrder { .. }) => {
                 // Timestamped lines get sorted chronologically
-                // Non-timestamped lines are assumed to be "now" relative to their position
-                // This is tricky - for now, timestamped lines come first
+                // Non-timestamped lines are assumed to be "now" relative to
+                // their position This is tricky - for now,
+                // timestamped lines come first
                 Ordering::Less
             }
 
@@ -187,14 +189,15 @@ mod tests {
             Printable::Java(ref java) => java.message.as_ref().to_owned(),
             Printable::Message(ref message) => message.message.as_ref().to_owned(),
             Printable::TimeOnly(ref timestamped) => {
-                // for these tests, the following is true, and it's reasonable to make these
-                // assertions.
+                // for these tests, the following is true, and it's reasonable
+                // to make these assertions.
                 let obj = timestamped.rest.as_object().expect("rest should be a json object");
                 let message = obj.get("message").expect("there is a message in this bottle yeah-a");
                 message.as_str().unwrap_or_default().to_string()
             }
             Printable::Json(ref generic_json) => {
-                // Handle JSON that didn't match other patterns - try to extract message field
+                // Handle JSON that didn't match other patterns - try to extract
+                // message field
                 if let Some(obj) = generic_json.rest.as_object()
                     && let Some(message) = obj.get("message")
                 {
@@ -283,7 +286,8 @@ mod tests {
             .collect();
         sorted.sort_by_key(|xs| xs.sort_key());
 
-        // Timestamped lines should come first, then non-timestamped in file order
+        // Timestamped lines should come first, then non-timestamped in file
+        // order
         assert_eq!(extract_msg(&sorted[0]), "timestamped");
         assert_eq!(extract_msg(&sorted[1]), "no timestamp 1");
         assert_eq!(extract_msg(&sorted[2]), "no timestamp 2");

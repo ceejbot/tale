@@ -242,7 +242,8 @@ fn is_similar(target: &str, candidate: &str) -> bool {
     let target = target.to_lowercase();
     let candidate = candidate.to_lowercase();
 
-    // Check for simple typos or file extension changes (1-3 character differences)
+    // Check for simple typos or file extension changes (1-3 character
+    // differences)
     let distance = edit_distance(&target, &candidate);
     distance <= 3 && distance > 0
 }

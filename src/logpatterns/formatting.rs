@@ -110,8 +110,9 @@ impl LayoutMetrics {
     /// Compute layout from current global config and terminal width.
     pub fn current() -> Self {
         let show_time = config::show_time();
-        // Layout: LEVEL_WIDTH (8) + " " (1) + MODULE_WIDTH (20) + COL_SEP (3) + message
-        // The literal `4` collapses the space-and-separator characters.
+        // Layout: LEVEL_WIDTH (8) + " " (1) + MODULE_WIDTH (20) + COL_SEP (3) +
+        // message The literal `4` collapses the space-and-separator
+        // characters.
         let max_message_width = termwidth().saturating_sub(LEVEL_WIDTH + MODULE_WIDTH + 4);
         let padding = if show_time {
             LEVEL_WIDTH + 1 + MODULE_WIDTH

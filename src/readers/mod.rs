@@ -118,7 +118,8 @@ async fn wait_for_file_creation(target_path: &Path) -> Result<()> {
                     last_message_time = std::time::Instant::now();
                 }
 
-                // Check if file appeared while we weren't watching (race condition)
+                // Check if file appeared while we weren't watching (race
+                // condition)
                 if target_path.exists() {
                     eprintln!("+++> '{}' created; tailing", target_filename.yellow().bold());
                     return Ok(());
@@ -138,7 +139,8 @@ pub async fn handle_file(fpath: &Path) -> Result<()> {
             // In sticky mode, wait for the file to be created
             wait_for_file_creation(fpath).await?;
 
-            // After the file is created, verify it's actually a file (not a directory)
+            // After the file is created, verify it's actually a file (not a
+            // directory)
             if !fpath.is_file() {
                 return Err(TaleError::from(Box::new(FileError::not_a_file_with_type(fpath.to_path_buf()))).into());
             }
@@ -161,8 +163,8 @@ pub async fn handle_file(fpath: &Path) -> Result<()> {
     // Try to create processor and provide helpful context for common errors
     let mut processor = create_file_processor(fpath, None).map_err(|e| enhance_error_context(e, fpath))?;
 
-    // BackSeekingProcessor handles its own special cases (negative offsets, bytes,
-    // blocks)
+    // BackSeekingProcessor handles its own special cases (negative offsets,
+    // bytes, blocks)
     if let FileProcessorType::BackSeeking(mut backseeker) = processor {
         return backseeker.tail();
     }

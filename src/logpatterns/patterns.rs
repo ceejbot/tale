@@ -351,7 +351,8 @@ impl<'a> PrettyPrintable for &Message<'a> {
         // avoid counting ansi escapes.
         let mut cells: Vec<String> = Vec::new();
 
-        // Build comprehensive location information from multiple possible sources
+        // Build comprehensive location information from multiple possible
+        // sources
         let mut location_parts = Vec::new();
 
         // Module/class information
@@ -821,7 +822,8 @@ mod tests {
     fn stable_sort_single_file_no_timestamps() {
         use std::path::PathBuf;
 
-        // Lines from a single file with no timestamps - should maintain original order
+        // Lines from a single file with no timestamps - should maintain
+        // original order
         let lines = [
             (PathBuf::from("test.log"), 0, r#"{"message": "third line"}"#.to_string()),
             (PathBuf::from("test.log"), 1, r#"{"message": "first line"}"#.to_string()),
@@ -1083,8 +1085,8 @@ mod tests {
     fn stable_sort_single_file_with_same_timestamps() {
         use std::path::PathBuf;
 
-        // Lines with identical timestamps - should maintain original order (stable
-        // sort)
+        // Lines with identical timestamps - should maintain original order
+        // (stable sort)
         let lines = [
             (
                 PathBuf::from("test.log"),
@@ -1112,8 +1114,8 @@ mod tests {
             .collect();
         sorted.sort_by_key(|xs| xs.sort_key());
 
-        // Should maintain original order due to stable sort with identical timestamps
-        // first
+        // Should maintain original order due to stable sort with identical
+        // timestamps first
         let Printable::TimeOnly(ref has_stamp) = sorted[0].parsed else {
             panic!("Expected TimeOnly variant for sorted[0], got: {:#?}", sorted[0].parsed)
         };

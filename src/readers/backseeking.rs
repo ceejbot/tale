@@ -19,8 +19,8 @@ pub struct BackSeekingProcessor {
     fpath: PathBuf,
     initial_file_size: u64,
     file: Option<File>,
-    // `io::stdout().lock()` yields a `'static` guard — stdout is a process global —
-    // so this processor never needs a lifetime parameter.
+    // `io::stdout().lock()` yields a `'static` guard — stdout is a process
+    // global — so this processor never needs a lifetime parameter.
     outlock: io::StdoutLock<'static>,
     buffer: BytesMut,
     count: u16,
@@ -123,7 +123,8 @@ impl BackSeekingProcessor {
                     let start = self.move_n_lines_back(&mut file, (-offset) as u64)?;
                     file.seek(io::SeekFrom::Start(start))?;
                 } else if offset == 0 && tailing {
-                    // Zero offset while tailing: start from the end (show only new data)
+                    // Zero offset while tailing: start from the end (show only
+                    // new data)
                     file.seek(io::SeekFrom::End(0))?;
                 }
                 // Positive offset: caller handles forward-skipping lines
@@ -166,8 +167,9 @@ impl BackSeekingProcessor {
         let ends_with_newline = last_byte[0] == b'\n';
 
         // To get the last N lines, we need to find the right number of newlines
-        // For a file that doesn't end with newline: last line is after the last newline
-        // For a file that ends with newline: last line is between the last two newlines
+        // For a file that doesn't end with newline: last line is after the last
+        // newline For a file that ends with newline: last line is
+        // between the last two newlines
         let target_newlines = if ends_with_newline { line_count } else { line_count - 1 };
 
         let mut pos = file_size;
@@ -190,7 +192,8 @@ impl BackSeekingProcessor {
                 if byte == b'\n' {
                     lines_found += 1;
                     if lines_found > target_newlines {
-                        // Found enough lines, return position after this newline
+                        // Found enough lines, return position after this
+                        // newline
                         return Ok(pos + i as u64 + 1);
                     }
                 }
@@ -238,10 +241,12 @@ impl BackSeekingProcessor {
             .map_err(miette::Report::from)?;
         let mut reader = BufReader::new(file);
 
-        // If we've got a positive line offset, we still need to skip our N lines
+        // If we've got a positive line offset, we still need to skip our N
+        // lines
         if offset > 0 && matches!(offset_unit, config::OffsetUnit::Lines) {
             let consume_me = (&mut reader).lines().take(offset as usize);
-            // We then must consume them. this feels v inefficient but I do not know.
+            // We then must consume them. this feels v inefficient but I do not
+            // know.
             let _count = consume_me.count();
         };
 
@@ -261,14 +266,16 @@ impl BackSeekingProcessor {
         // Keep the same BufReader alive across the polling loop so its internal
         // buffer stays consistent with the file position. Re-creating BufReader
         // each iteration caused it to read-ahead up to 8KB, advance the OS file
-        // position, and then stream_position() would record that inflated offset,
-        // silently skipping all the lines that were buffered but not yet consumed.
+        // position, and then stream_position() would record that inflated
+        // offset, silently skipping all the lines that were buffered
+        // but not yet consumed.
         let mut last_flush = Instant::now();
 
         loop {
             match reader.read_line(&mut line).into_diagnostic()? {
                 0 => {
-                    // EOF - no new data yet; flush pending output and poll again
+                    // EOF - no new data yet; flush pending output and poll
+                    // again
                     if last_flush.elapsed() >= TAIL_FLUSH_INTERVAL {
                         self.outlock.flush().into_diagnostic()?;
                         last_flush = Instant::now();
@@ -310,7 +317,8 @@ mod tests {
             .move_to_position(0, config::OffsetUnit::Lines, true)
             .expect("move_to_position should succeed");
 
-        // tailing with no offset starts at EOF: nothing to read until new data arrives
+        // tailing with no offset starts at EOF: nothing to read until new data
+        // arrives
         let mut result = String::new();
         file.read_to_string(&mut result).expect("Failed to read file");
         assert_eq!(result, "");

@@ -50,7 +50,8 @@ pub use readers::strategies::StaticStrategy;
 pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutLock<'_>) -> Result<()> {
     match serde_json::from_str::<Printable<'_>>(line) {
         Ok(message) => {
-            // Profile which variant was parsed (debug builds only for minimal overhead)
+            // Profile which variant was parsed (debug builds only for minimal
+            // overhead)
             #[cfg(debug_assertions)]
             json_profiler::record_variant(&message);
 

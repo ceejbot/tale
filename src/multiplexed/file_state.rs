@@ -84,15 +84,16 @@ impl FileState {
         let old_inode = self.inode;
         let old_size = self.size;
 
-        // We only want to switch to the new inode if the `sticky` option was set, aka
-        // -F. If it's set, we open the new file at our followed path.
-        // Otherwise, we keep following the inode we were following before,
-        // under whatever its new name is.
+        // We only want to switch to the new inode if the `sticky` option was
+        // set, aka -F. If it's set, we open the new file at our
+        // followed path. Otherwise, we keep following the inode we were
+        // following before, under whatever its new name is.
         let file_rotated = if old_inode.is_some() && new_inode != old_inode {
             if crate::config::sticky() {
                 self.inode = new_inode;
                 self.position = 0;
-                // The metadata we just read applies to the new inode we're following.
+                // The metadata we just read applies to the new inode we're
+                // following.
                 self.available = metadata.is_file();
                 self.size = new_size;
 

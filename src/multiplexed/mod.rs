@@ -38,7 +38,8 @@ pub fn handle_static(paths: Vec<PathBuf>) -> Result<()> {
                 match serde_json::from_str::<Printable<'_>>(line_content) {
                     Ok(printable) => printable,
                     Err(_) => {
-                        // If parsing as Printable fails, it's either invalid JSON or doesn't match any
+                        // If parsing as Printable fails, it's either invalid
+                        // JSON or doesn't match any
                         // variant Use the Text fallback in either case
                         Printable::Text(line_content.to_owned())
                     }

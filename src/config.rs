@@ -315,7 +315,8 @@ impl ConfigOpts {
                     let paths = handle_possible_paths(std::slice::from_ref(only))?;
                     (InputMode::MultiFile { paths }, None)
                 } else {
-                    // It's a single filename (may or may not exist) - always treat as SingleFile
+                    // It's a single filename (may or may not exist) - always
+                    // treat as SingleFile
                     (
                         InputMode::SingleFile {
                             path: PathBuf::from(only),
@@ -374,7 +375,8 @@ impl ConfigOpts {
             }
         });
 
-        // Determine chunking behavior based on production defaults if not specified
+        // Determine chunking behavior based on production defaults if not
+        // specified
         let force_chunked = if args.chunked() {
             true
         } else if args.no_chunked() {
@@ -470,7 +472,8 @@ mod tests {
 
     #[test]
     fn complicated_args() {
-        // bytes=Some(-5) wins over the positional "-4" offset; mode stays stdin.
+        // bytes=Some(-5) wins over the positional "-4" offset; mode stays
+        // stdin.
         let args = TestArgs {
             timestamps: true,
             follow: true,
