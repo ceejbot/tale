@@ -30,7 +30,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `cargo bench --bench chunking_strategies` - Chunk size calculation benchmarks
 - `cargo bench --bench memory_management` - Memory budget and pressure tests
 - `cargo bench --bench file_processing` - File processor performance comparison
-- `scripts/benchmark.sh` - Comprehensive shell-based benchmarks
+- `just bench` - End-to-end hyperfine benchmarks of the release binary
+- `just profile` - Sample the release binary to find hot code paths
+- `scripts/generate_test_data.py` - Regenerate the gitignored benchmark fixtures
 
 ### Tools for shell interactions
 
