@@ -105,3 +105,30 @@ release:
 	cd {{RELATIVE_TAP_PATH}} || exit
 	git add Formula/$(basename $formula_file)
 	git commit -m "$(basename -s .rb $formula_file) $tag"
+
+# End-to-end benchmark of the release binary over the big fixtures.
+# Requires hyperfine. Compare runs only against numbers from the same machine.
+bench RUNS="10" WARMUP="2":
+	#!/usr/bin/env bash
+	set -e
+	cargo build --release
+	T=target/release/{{BINNAME}}
+	hyperfine --shell=default --warmup {{WARMUP}} --runs {{RUNS}} --style basic \
+		-n "mixed-1M"      "$T fixtures/benchmarks/test_mixed_1000000_lines.log > /dev/null" \
+		-n "canonical-120k" "$T fixtures/benchmarks/test_canonical_120000_lines.log > /dev/null" \
+		-n "message-10k"   "$T fixtures/benchmarks/test_message_10000_lines.log > /dev/null"
+
+# Sample the release binary on a big fixture and print hot code paths.
+# (Ignore the idle tokio workers in cvwait; read "top of stack" first.)
+profile DURATION="2":
+	#!/usr/bin/env bash
+	set -e
+	cargo build --release
+	TARGET_BENCH=fixtures/benchmarks/test_mixed_1000000_lines.log
+	target/release/{{BINNAME}} "$TARGET_BENCH" > /dev/null 2>&1 &
+	PID=$!
+	sleep 0.3
+	sample $PID {{DURATION}} -file /tmp/tale-profile.txt
+	wait $PID
+	echo "=== top of stack ==="
+	sed -n '/Sort by top of stack/,$p' /tmp/tale-profile.txt | sed -n '2,25p'

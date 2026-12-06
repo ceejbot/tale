@@ -357,7 +357,7 @@ impl<'a> PrettyPrintable for &Message<'a> {
 
         // Module/class information
         if let Some(ref module) = self.module {
-            location_parts.push(module.as_ref().to_string());
+            location_parts.push(module.as_ref().to_owned());
         }
 
         // Function/method information
@@ -365,7 +365,7 @@ impl<'a> PrettyPrintable for &Message<'a> {
             if !location_parts.is_empty() {
                 location_parts.push("::".to_string());
             }
-            location_parts.push(function.as_ref().to_string());
+            location_parts.push(function.as_ref().to_owned());
         }
 
         // File and line information
@@ -373,164 +373,142 @@ impl<'a> PrettyPrintable for &Message<'a> {
             if !location_parts.is_empty() {
                 location_parts.push(" (".to_string());
             }
-            location_parts.push(file.as_ref().to_string());
+            location_parts.push(file.as_ref().to_owned());
             if let Some(line) = self.line {
-                location_parts.push(format!(":{}", line));
+                location_parts.push(format!(":{line}"));
             }
-            if !location_parts.is_empty() && location_parts.last() != Some(&" (".to_string()) {
+            if location_parts.last().map(String::as_str) != Some(" (") {
                 location_parts.push(")".to_string());
             }
         }
 
         if !location_parts.is_empty() {
-            cells.push(colorize_map_entry("location", &Value::String(location_parts.join(""))));
+            cells.push(kv_cell("location", &location_parts.join("")));
         }
 
         // if we didn't already snag the request id
         if !metrics.show_time
             && let Some(ref v) = self.request_id
         {
-            cells.push(colorize_map_entry("reqid", &Value::String(v.to_string())));
+            cells.push(kv_cell("reqid", v.as_ref()));
         }
 
-        let status = if let Some(ref v) = self.status {
-            // Transform numeric status codes to include reason phrase
+        // Transform numeric status codes to include reason phrase. Borrowed
+        // from the line where possible: no allocation unless the source used
+        // a numeric code.
+        let status: &str = if let Some(ref v) = self.status {
             match v.parse::<u16>() {
-                Ok(200) => "200 OK".to_string(),
-                Ok(201) => "201 Created".to_string(),
-                Ok(204) => "204 No Content".to_string(),
-                Ok(400) => "400 Bad Request".to_string(),
-                Ok(401) => "401 Unauthorized".to_string(),
-                Ok(403) => "403 Forbidden".to_string(),
-                Ok(404) => "404 Not Found".to_string(),
-                Ok(405) => "405 Method Not Allowed".to_string(),
-                Ok(500) => "500 Internal Server Error".to_string(),
-                Ok(502) => "502 Bad Gateway".to_string(),
-                Ok(503) => "503 Service Unavailable".to_string(),
-                _ => v.to_string(), // Keep original if not a recognized code
+                Ok(200) => "200 OK",
+                Ok(201) => "201 Created",
+                Ok(204) => "204 No Content",
+                Ok(400) => "400 Bad Request",
+                Ok(401) => "401 Unauthorized",
+                Ok(403) => "403 Forbidden",
+                Ok(404) => "404 Not Found",
+                Ok(405) => "405 Method Not Allowed",
+                Ok(500) => "500 Internal Server Error",
+                Ok(502) => "502 Bad Gateway",
+                Ok(503) => "503 Service Unavailable",
+                _ => v.as_ref(), // Keep original if not a recognized code
             }
         } else {
-            String::default()
+            ""
         };
 
         // Special treatment for verb url status
         let mut req_line = if let Some(ref method) = self.method
             && let Some(ref url) = self.url
         {
-            format!("{method} {url} {status}")
+            Cow::Owned(format!("{method} {url} {status}"))
         } else if let Some(ref url) = self.url {
-            format!("{url}{status}")
+            Cow::Owned(format!("{url}{status}"))
         } else {
-            status
+            Cow::Borrowed(status)
         };
         let has_req_line = !req_line.is_empty();
         if has_req_line {
             if let Some(ref query_args) = self.query_args {
-                req_line = format!("{req_line}&{query_args}");
+                req_line = Cow::Owned(format!("{req_line}&{query_args}"));
             }
-            cells.push(colorize_map_entry("request", &Value::String(req_line)));
+            cells.push(kv_cell("request", &req_line));
         }
 
         if let Some(ref path) = self.path {
             let full = if !has_req_line && let Some(ref query_args) = self.query_args {
-                format!("{path}&{query_args}")
+                Cow::Owned(format!("{path}&{query_args}"))
             } else {
-                path.to_string()
+                Cow::Borrowed(path.as_ref())
             };
-            cells.push(colorize_map_entry("path", &Value::String(full)));
+            cells.push(kv_cell("path", &full));
         } else if !has_req_line && let Some(ref query_args) = self.query_args {
-            cells.push(colorize_map_entry("args", &Value::String(query_args.to_string())));
+            cells.push(kv_cell("args", query_args.as_ref()));
         }
 
         if let Some(ref request_size) = self.request_size {
-            cells.push(colorize_map_entry(
-                "request_size",
-                &Value::String(format!("{} bytes", request_size)),
-            ));
+            cells.push(kv_cell("request_size", &format!("{request_size} bytes")));
         }
 
         // Docker/Kubernetes container information
         if let Some(ref log_content) = self.log {
-            cells.push(colorize_map_entry("log", &Value::String(log_content.to_string())));
+            cells.push(kv_cell("log", log_content.as_ref()));
         }
 
         if let Some(ref stream) = self.stream {
-            cells.push(colorize_map_entry("stream", &Value::String(stream.to_string())));
+            cells.push(kv_cell("stream", stream.as_ref()));
         }
 
         if let Some(ref pod) = self.pod {
-            cells.push(colorize_map_entry("pod", &Value::String(pod.to_string())));
+            cells.push(kv_cell("pod", pod.as_ref()));
         }
 
         if let Some(ref namespace) = self.namespace {
-            cells.push(colorize_map_entry("namespace", &Value::String(namespace.to_string())));
+            cells.push(kv_cell("namespace", namespace.as_ref()));
         }
 
         if let Some(ref container) = self.container {
-            cells.push(colorize_map_entry("container", &Value::String(container.to_string())));
+            cells.push(kv_cell("container", container.as_ref()));
         }
 
         if let Some(ref node) = self.node {
-            cells.push(colorize_map_entry("node", &Value::String(node.to_string())));
+            cells.push(kv_cell("node", node.as_ref()));
         }
 
         // Web server performance metrics
         if let Some(ref response_bytes) = self.response_bytes {
-            cells.push(colorize_map_entry(
-                "response_bytes",
-                &Value::String(response_bytes.to_string()),
-            ));
+            cells.push(kv_cell("response_bytes", response_bytes.as_ref()));
         }
 
         if let Some(ref request_duration) = self.request_duration {
-            cells.push(colorize_map_entry(
-                "request_time",
-                &Value::String(request_duration.to_string()),
-            ));
+            cells.push(kv_cell("request_time", request_duration.as_ref()));
         }
 
         if let Some(ref upstream_time) = self.upstream_time {
-            cells.push(colorize_map_entry(
-                "upstream_time",
-                &Value::String(upstream_time.to_string()),
-            ));
+            cells.push(kv_cell("upstream_time", upstream_time.as_ref()));
         }
 
         if let Some(ref upstream_server) = self.upstream_server {
-            cells.push(colorize_map_entry(
-                "upstream",
-                &Value::String(upstream_server.to_string()),
-            ));
+            cells.push(kv_cell("upstream", upstream_server.as_ref()));
         }
 
         if let Some(ref upstream_status) = self.upstream_status {
-            cells.push(colorize_map_entry(
-                "upstream_status",
-                &Value::String(upstream_status.to_string()),
-            ));
+            cells.push(kv_cell("upstream_status", upstream_status.as_ref()));
         }
 
         if let Some(ref upstream_header_time) = self.upstream_header_time {
-            cells.push(colorize_map_entry(
-                "upstream_header_time",
-                &Value::String(format!("{}ms", upstream_header_time)),
-            ));
+            cells.push(kv_cell("upstream_header_time", &format!("{upstream_header_time}ms")));
         }
 
         // OpenTelemetry tracing
         if let Some(ref trace_id) = self.trace_id {
-            cells.push(colorize_map_entry("trace_id", &Value::String(trace_id.to_string())));
+            cells.push(kv_cell("trace_id", trace_id.as_ref()));
         }
 
         if let Some(ref span_id) = self.span_id {
-            cells.push(colorize_map_entry("span_id", &Value::String(span_id.to_string())));
+            cells.push(kv_cell("span_id", span_id.as_ref()));
         }
 
         if let Some(ref trace_flags) = self.trace_flags {
-            cells.push(colorize_map_entry(
-                "trace_flags",
-                &Value::String(trace_flags.to_string()),
-            ));
+            cells.push(kv_cell("trace_flags", trace_flags.as_ref()));
         }
 
         if let Some(ref resources) = self.resource {
@@ -539,26 +517,26 @@ impl<'a> PrettyPrintable for &Message<'a> {
 
         // Thread information
         if let Some(ref thread) = self.thread {
-            cells.push(colorize_map_entry("thread", &Value::String(thread.to_string())));
+            cells.push(kv_cell("thread", thread.as_ref()));
         }
 
         // Host/IP information
         if let Some(ref host) = self.host {
-            cells.push(colorize_map_entry("host", &Value::String(host.to_string())));
+            cells.push(kv_cell("host", host.as_ref()));
         }
 
         // User agent
         if let Some(ref user_agent) = self.user_agent {
-            cells.push(colorize_map_entry("user_agent", &Value::String(user_agent.to_string())));
+            cells.push(kv_cell("user_agent", user_agent.as_ref()));
         }
 
         // Performance metrics
         if let Some(ref elapsed) = self.elapsed {
-            cells.push(colorize_map_entry("elapsed", &Value::String(elapsed.to_string())));
+            cells.push(kv_cell("elapsed", elapsed.as_ref()));
         }
 
         if let Some(ref size) = self.size {
-            cells.push(colorize_map_entry("size", &Value::String(size.to_string())));
+            cells.push(kv_cell("size", size.as_ref()));
         }
 
         cells.extend(rest_to_cells(&self.rest));
@@ -613,16 +591,13 @@ impl<'a> PrettyPrintable for Java<'a> {
         let mut cells: Vec<String> = Vec::new();
 
         if !self.request_id.is_empty() {
-            cells.push(colorize_map_entry("reqid", &Value::String(self.request_id.to_string())));
+            cells.push(kv_cell("reqid", self.request_id.as_ref()));
         }
         if !self.thread.is_empty() {
-            cells.push(colorize_map_entry("thread", &Value::String(self.thread.to_string())));
+            cells.push(kv_cell("thread", self.thread.as_ref()));
         }
-        cells.push(colorize_map_entry(
-            "class",
-            &Value::String(format!("{} :: {}", self.class, self.method)),
-        ));
-        cells.push(colorize_map_entry("source", &Value::String(self.source.to_string())));
+        cells.push(kv_cell("class", &format!("{} :: {}", self.class, self.method)));
+        cells.push(kv_cell("source", self.source.as_ref()));
         cells.extend(rest_to_cells(&self.rest));
 
         write_cells_with_padding(buffer, &cells, &metrics);
@@ -684,14 +659,14 @@ impl<'a> PrettyPrintable for &Canonical<'a> {
 
         let sized = format_size(self.size, BINARY);
         let mut cells: Vec<String> = vec![
-            colorize_map_entry("reqid", &Value::String(self.request_id.to_string())),
-            colorize_map_entry("method", &Value::String(self.method.to_string())),
-            colorize_map_entry("url", &Value::String(self.url.to_string())),
+            kv_cell("reqid", self.request_id.as_ref()),
+            kv_cell("method", self.method.as_ref()),
+            kv_cell("url", self.url.as_ref()),
             colorize_map_entry("status", &Value::Number(serde_json::Number::from(self.status))),
             colorize_map_entry("size", &Value::String(sized)),
-            colorize_map_entry("elapsed", &Value::String(self.elapsed.to_string())),
-            colorize_map_entry("remote_host", &Value::String(self.remote_host.to_string())),
-            colorize_map_entry("user_agent", &Value::String(self.user_agent.to_string())),
+            kv_cell("elapsed", self.elapsed.as_ref()),
+            kv_cell("remote_host", self.remote_host.as_ref()),
+            kv_cell("user_agent", self.user_agent.as_ref()),
         ];
         cells.extend(rest_to_cells(&self.rest));
 

@@ -17,6 +17,15 @@ use textwrap::termwidth;
 
 use crate::config;
 
+/// Terminal width, read once per process. The old code called `termwidth()`
+/// per line, which is a `tcgetattr` ioctl on every single log line — the
+/// single hottest syscall in profiles.
+pub fn cached_term_width() -> usize {
+    use std::sync::OnceLock;
+    static WIDTH: OnceLock<usize> = OnceLock::new();
+    *WIDTH.get_or_init(termwidth)
+}
+
 /// Layout / column / formatting constants.
 pub static LEVEL_WIDTH: usize = 8;
 pub static MODULE_WIDTH: usize = 20;
@@ -53,18 +62,28 @@ fn pick<'a>(colored: &'a [u8], plain: &'a [u8]) -> &'a [u8] {
     }
 }
 
-/// Get pre-compiled ANSI bytes for a log level, with fallback formatting
+/// Get pre-compiled ANSI bytes for a log level, with fallback formatting.
+/// Case-insensitive without allocating: the old `to_uppercase()` heap-
+/// allocated on every line.
 pub fn get_level_bytes(level: &str) -> &'static [u8] {
-    match level.to_uppercase().as_str() {
-        "TRACE" => pick(LEVEL_TRACE, LEVEL_TRACE_PLAIN),
-        "DEBUG" => pick(LEVEL_DEBUG, LEVEL_DEBUG_PLAIN),
-        "INFO" => pick(LEVEL_INFO, LEVEL_INFO_PLAIN),
-        "WARN" | "WARNING" => pick(LEVEL_WARN, LEVEL_WARN_PLAIN),
-        "ERROR" => pick(LEVEL_ERROR, LEVEL_ERROR_PLAIN),
-        "FATAL" => pick(LEVEL_FATAL, LEVEL_FATAL_PLAIN),
-        "CRITICAL" | "CRIT" => pick(LEVEL_CRITICAL, LEVEL_CRITICAL_PLAIN),
-        _ => pick(LEVEL_INFO, LEVEL_INFO_PLAIN), // Default fallback
-    }
+    let (colored, plain): (&'static [u8], &'static [u8]) = if level.eq_ignore_ascii_case("TRACE") {
+        (LEVEL_TRACE, LEVEL_TRACE_PLAIN)
+    } else if level.eq_ignore_ascii_case("DEBUG") {
+        (LEVEL_DEBUG, LEVEL_DEBUG_PLAIN)
+    } else if level.eq_ignore_ascii_case("INFO") {
+        (LEVEL_INFO, LEVEL_INFO_PLAIN)
+    } else if level.eq_ignore_ascii_case("WARN") || level.eq_ignore_ascii_case("WARNING") {
+        (LEVEL_WARN, LEVEL_WARN_PLAIN)
+    } else if level.eq_ignore_ascii_case("ERROR") {
+        (LEVEL_ERROR, LEVEL_ERROR_PLAIN)
+    } else if level.eq_ignore_ascii_case("FATAL") {
+        (LEVEL_FATAL, LEVEL_FATAL_PLAIN)
+    } else if level.eq_ignore_ascii_case("CRITICAL") || level.eq_ignore_ascii_case("CRIT") {
+        (LEVEL_CRITICAL, LEVEL_CRITICAL_PLAIN)
+    } else {
+        (LEVEL_INFO, LEVEL_INFO_PLAIN) // Default fallback
+    };
+    pick(colored, plain)
 }
 
 /// The JSON header cell, colored or plain.
@@ -148,7 +167,7 @@ impl LayoutMetrics {
         // Layout: LEVEL_WIDTH (8) + " " (1) + MODULE_WIDTH (20) + COL_SEP (3) +
         // message The literal `4` collapses the space-and-separator
         // characters.
-        let max_message_width = termwidth().saturating_sub(LEVEL_WIDTH + MODULE_WIDTH + 4);
+        let max_message_width = cached_term_width().saturating_sub(LEVEL_WIDTH + MODULE_WIDTH + 4);
         let padding = if show_time {
             LEVEL_WIDTH + 1 + MODULE_WIDTH
         } else {
@@ -220,6 +239,18 @@ pub fn colorize_json_value(value: &serde_json::Value) -> String {
                 .join(", ");
             format!("{{ {inner} }}")
         }
+    }
+}
+
+/// Render a `key="value"` cell directly from borrowed strings. Output is
+/// identical to `colorize_map_entry(key, &Value::String(value.to_owned()))`
+/// but skips the intermediate owned copy and the `serde_json::Value`
+/// construction. Use this for the string fields on the hot path.
+pub fn kv_cell(key: &str, value: &str) -> String {
+    if crate::colors::colors_enabled() {
+        format!("{}={}", key.dimmed(), format!("\"{value}\"").green())
+    } else {
+        format!("{key}=\"{value}\"")
     }
 }
 
