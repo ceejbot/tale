@@ -75,6 +75,17 @@ impl std::fmt::Display for LogValue {
     }
 }
 
+/// Parse a logfmt line into key-value pairs, but only if it looks like logfmt:
+/// at least one `key=value` pair. Bare words and text with no `=` don't count,
+/// so plain-text lines fall through to passthrough instead of being mangled.
+pub fn try_parse_logfmt(input: &str) -> Option<LogfmtLine> {
+    let line = parse_logfmt(input);
+    if line.pairs.is_empty() {
+        return None;
+    }
+    Some(line)
+}
+
 /// Parse a logfmt line into key-value pairs
 fn parse_logfmt(input: &str) -> LogfmtLine {
     let mut pairs = HashMap::new();

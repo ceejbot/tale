@@ -65,8 +65,23 @@ pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutL
             #[cfg(debug_assertions)]
             json_profiler::record_parse_error();
 
-            outlock.write_all(line.as_bytes()).into_diagnostic()?;
-            outlock.write_all(b"\n").into_diagnostic()?;
+            // Not JSON, but it may still be a logfmt line (Heroku-style
+            // `key=value` pairs). Those are only reachable here: the
+            // untagged enum requires valid JSON before it can ever see
+            // the Logfmt variant.
+            if let Some(logfmt_line) = logpatterns::try_parse_logfmt(line) {
+                let printable = Printable::Logfmt(logfmt_line);
+                #[cfg(debug_assertions)]
+                json_profiler::record_variant(&printable);
+
+                printable.write(buffer);
+                outlock.write_all(buffer.chunk()).into_diagnostic()?;
+                outlock.write_all(b"\n").into_diagnostic()?;
+                buffer.clear();
+            } else {
+                outlock.write_all(line.as_bytes()).into_diagnostic()?;
+                outlock.write_all(b"\n").into_diagnostic()?;
+            }
         }
     }
     Ok(())

@@ -119,48 +119,48 @@ impl VariantCounts {
         let percentages = self.percentages();
         let total = self.total();
 
-        println!("JSON Parsing Profile Report:");
-        println!("============================");
-        println!("Total lines processed: {}", total);
-        println!(
+        eprintln!("JSON Parsing Profile Report:");
+        eprintln!("============================");
+        eprintln!("Total lines processed: {}", total);
+        eprintln!(
             "JSON lines: {} ({:.1}%)",
             self.json_parses(),
             (self.json_parses() as f64 / total as f64) * 100.0
         );
-        println!("Plain text: {} ({:.1}%)", self.text, percentages.text);
-        println!("Parse errors: {} ({:.1}%)", self.parse_errors, percentages.parse_errors);
-        println!();
-        println!("JSON Variant Breakdown:");
-        println!(
+        eprintln!("Plain text: {} ({:.1}%)", self.text, percentages.text);
+        eprintln!("Parse errors: {} ({:.1}%)", self.parse_errors, percentages.parse_errors);
+        eprintln!();
+        eprintln!("JSON Variant Breakdown:");
+        eprintln!(
             "  Canonical: {} ({:.1}%) - FASTEST",
             self.canonical, percentages.canonical
         );
-        println!("  Java:      {} ({:.1}%)", self.java, percentages.java);
-        println!(
+        eprintln!("  Java:      {} ({:.1}%)", self.java, percentages.java);
+        eprintln!(
             "  Message:   {} ({:.1}%) - SUPERSET (includes GCP, Logstash, etc.)",
             self.message, percentages.message
         );
-        println!("  TimeOnly:  {} ({:.1}%)", self.time_only, percentages.time_only);
-        println!("  Generic:   {} ({:.1}%) - FALLBACK", self.json, percentages.json);
-        println!("  Logfmt:    {} ({:.1}%)", self.logfmt, percentages.logfmt);
-        println!();
+        eprintln!("  TimeOnly:  {} ({:.1}%)", self.time_only, percentages.time_only);
+        eprintln!("  Generic:   {} ({:.1}%) - FALLBACK", self.json, percentages.json);
+        eprintln!("  Logfmt:    {} ({:.1}%)", self.logfmt, percentages.logfmt);
+        eprintln!();
 
         if percentages.canonical > 50.0 {
-            println!(
+            eprintln!(
                 "✅ Good: {}% of logs use the fast Canonical path",
                 percentages.canonical
             );
         } else if percentages.canonical > 25.0 {
-            println!(
+            eprintln!(
                 "⚠️  Moderate: {}% of logs use the fast Canonical path",
                 percentages.canonical
             );
         } else {
-            println!(
+            eprintln!(
                 "❌ Poor: Only {}% of logs use the fast Canonical path",
                 percentages.canonical
             );
-            println!("   Consider adding more fields to Canonical or optimizing Message parsing");
+            eprintln!("   Consider adding more fields to Canonical or optimizing Message parsing");
         }
     }
 }

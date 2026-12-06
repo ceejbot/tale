@@ -14,6 +14,7 @@ mod logfmt;
 mod patterns;
 mod sourced;
 
+pub use logfmt::try_parse_logfmt;
 use logfmt::*;
 use patterns::*;
 pub use sourced::SourcedLine;
