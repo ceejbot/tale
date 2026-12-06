@@ -3,6 +3,27 @@
 All notable changes to this project are documented in this file.
 We use [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-06
+
+### 🐛 Bug Fixes
+
+- Fix: logfmt detection was broken
+- Fix: don't print ascii escapes to stdout when it's not a tty
+- Fix: silence miette like the football on broken pipe
+
+### ⚡ Performance
+
+- Perf: added profiling recipes to the .justfile
+- Perf: about a 40% improvement, mostly from buffering stdout
+- Perf: the readme benchmark is reproducible now
+
+### 🔧 Misc
+
+- Chore: new improved release workflow
+- Chore: dep updates, formatting
+- Chore: Clean up now-unused benchmark scripts.
+- Chore: Don't include commit bodies in changelogs.
+
 ## [0.3.2] - 2026-06-28
 
 ### 🐛 Bug Fixes
