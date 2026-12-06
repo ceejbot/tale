@@ -11,9 +11,10 @@ use tale_ndjson::config::{CliOptions, ConfigOpts, InputMode};
 use tale_ndjson::json_profiler;
 use tale_ndjson::{colors, config, multiplexed, readers};
 
-/// CLI argument struct. Lives in the binary crate so the library doesn't pull
-/// clap into its public surface; see `tale_ndjson::config::CliOptions` for the
-/// trait used by the lib to read these values.
+// CLI argument struct. Lives in the binary crate so the library doesn't pull
+// clap into its public surface; see `tale_ndjson::config::CliOptions` for the
+// trait used by the lib to read these values.
+
 #[derive(Debug, Clone, Parser, Default)]
 #[clap(name="tale", version, styles = v3_styles(), max_term_width = 100)]
 /// A tail-compatible tool for pretty-printing ndjson files, especially logs.

@@ -13,6 +13,7 @@ ci: test
 	cargo clippy
 	cargo +nightly fmt --check
 
+# Format with nightly.
 fmt:
 	cargo +nightly fmt
 
@@ -24,7 +25,7 @@ lint:
 # Install required tools
 setup:
 	brew tap ceejbot/tap
-	brew install fzf cargo-nextest tomato semver-bump
+	brew install fzf cargo-nextest tomato semver-bump hyperfine
 	rustup install nightly
 
 # Preview what the next changelog will look like.
@@ -106,20 +107,51 @@ release:
 	git add Formula/$(basename $formula_file)
 	git commit -m "$(basename -s .rb $formula_file) $tag"
 
+
+# The bench recipe equires hyperfine. It generates any missing fixtures
+# deterministically. Compare runs only against numbers from the same machine.
+
 # End-to-end benchmark of the release binary over the big fixtures.
-# Requires hyperfine. Compare runs only against numbers from the same machine.
 bench RUNS="10" WARMUP="2":
 	#!/usr/bin/env bash
 	set -e
 	cargo build --release
+	for fixture in test_mixed_1000000_lines.log test_canonical_120000_lines.log test_message_10000_lines.log; do
+		if [ ! -f "fixtures/benchmarks/$fixture" ]; then
+			echo "Missing fixtures/benchmarks/$fixture; generating..."
+			python3 scripts/generate_test_data.py
+			break
+		fi
+	done
 	T=target/release/{{BINNAME}}
 	hyperfine --shell=default --warmup {{WARMUP}} --runs {{RUNS}} --style basic \
 		-n "mixed-1M"      "$T fixtures/benchmarks/test_mixed_1000000_lines.log > /dev/null" \
 		-n "canonical-120k" "$T fixtures/benchmarks/test_canonical_120000_lines.log > /dev/null" \
 		-n "message-10k"   "$T fixtures/benchmarks/test_message_10000_lines.log > /dev/null"
 
-# Sample the release binary on a big fixture and print hot code paths.
+# Reproduce the README headline stat.
+bench-readme:
+	#!/usr/bin/env bash
+	set -e
+	cargo build --release
+	FIXTURE=fixtures/benchmarks/test_mixed_1000000_lines.log
+	if [ ! -f "$FIXTURE" ]; then
+		echo "Generating $FIXTURE ..."
+		python3 scripts/generate_test_data.py
+	fi
+	LINES=$(wc -l < "$FIXTURE" | tr -d ' ')
+	OUT=$(mktemp)
+	/usr/bin/time -l target/release/{{BINNAME}} "$FIXTURE" > /dev/null 2>"$OUT"
+	REAL=$(awk '/ real/ {print $1}' "$OUT")
+	RSS=$(awk '/maximum resident set size/ {print $1}' "$OUT")
+	rm -f "$OUT"
+	awk -v lines="$LINES" -v secs="$REAL" -v rss="$RSS" \
+		'BEGIN { printf "README stat: %d lines in %ss -> %.0fK lines/sec, peak RSS %.1f MiB\n", lines, secs, lines/secs/1000, rss/1048576 }'
+
+
 # (Ignore the idle tokio workers in cvwait; read "top of stack" first.)
+
+# Sample the release binary on a big fixture and print hot code paths.
 profile DURATION="2":
 	#!/usr/bin/env bash
 	set -e

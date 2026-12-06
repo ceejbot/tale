@@ -9,236 +9,130 @@ Creates a mix of:
 """
 
 import json
-import random
-import sys
+import os
 from datetime import datetime, timedelta
-from typing import List
 
-# Sample data for realistic log generation
-LOG_LEVELS = ["DEBUG", "INFO", "WARN", "ERROR", "CRITICAL"]
-HTTP_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH"]
-HTTP_PATHS = [
-    "/api/users",
-    "/api/orders",
-    "/api/products",
-    "/health",
-    "/metrics",
-    "/api/auth/login",
-    "/api/auth/logout",
-    "/static/css/main.css",
-    "/api/v1/search",
-    "/api/v2/recommendations",
-    "/webhook/stripe",
-]
-HTTP_STATUS = [200, 201, 304, 400, 401, 403, 404, 500, 502, 503]
-USER_AGENTS = [
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-    "curl/7.68.0",
-    "Go-http-client/1.1",
-    "Python-requests/2.28.1",
-]
-MODULES = [
-    "auth.service",
-    "db.connection",
-    "http.server",
-    "cache.redis",
-    "payment.stripe",
-    "email.sender",
-    "metrics.collector",
-    "user.manager",
-]
-ERROR_MESSAGES = [
-    "Connection timeout after 30s",
-    "Invalid JSON in request body",
-    "Database constraint violation: unique_email",
-    "Rate limit exceeded: 100 requests/minute",
-    "Unauthorized access attempt detected",
-    "Memory allocation failed",
-    "Deadlock detected in transaction",
-]
+# --- Deterministic benchmark fixtures (`just bench`) -------------------------
+#
+# The fixtures below are fully index-derived — sequential timestamps from
+# fixed bases, cycling field values, no randomness — so every machine
+# generates byte-identical files and benchmark numbers are comparable.
+
+CANONICAL_BASE_TS = datetime(2025, 8, 17, 18, 40, 23)
+MIXED_BASE_TS = datetime(2025, 8, 17, 6, 55, 6)
+MESSAGE_BASE_TS = datetime(2025, 8, 17, 6, 55, 0)
+
+CANONICAL_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH"]
+CANONICAL_PATHS = ["/api/users", "/api/orders", "/api/products", "/health", "/metrics"]
+CANONICAL_STATUSES = [200, 201, 204, 400, 401, 403, 404, 500, 502, 503]
+CANONICAL_LEVELS = ["INFO", "INFO", "INFO", "WARN", "WARN"]
+
+MESSAGE_LEVELS = ["DEBUG", "INFO", "INFO", "INFO", "WARN"]
+MESSAGE_LOGS = {
+    "auth": "User authentication successful",
+    "database": "Database query completed",
+    "cache": "Cache miss, fetching from database",
+    "worker": "Background job started",
+    "scheduler": "Scheduled task executed",
+    "api": "API request processed",
+}
+MESSAGE_MODULES = list(MESSAGE_LOGS)
 
 
-def random_timestamp() -> str:
-    """Generate a random timestamp within the last 30 days."""
-    base = datetime.now() - timedelta(days=30)
-    offset = random.randint(0, 30 * 24 * 60 * 60)  # 30 days in seconds
-    return (base + timedelta(seconds=offset)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+def fixed_timestamp(base: datetime, offset_seconds: int) -> str:
+    return (base + timedelta(seconds=offset_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def random_request_id() -> str:
-    """Generate a realistic request ID."""
-    return f"req_{random.randint(100000, 999999)}"
+def canonical_line(i: int, base: datetime = CANONICAL_BASE_TS) -> str:
+    """A Stripe-style canonical HTTP log line (the fast parse path)."""
+    return json.dumps(
+        {
+            "timestamp": fixed_timestamp(base, i),
+            "level": CANONICAL_LEVELS[i % 5],
+            "message": "Request processed",
+            "method": CANONICAL_METHODS[i % 5],
+            "url": f"{CANONICAL_PATHS[i % 5]}/{i}",
+            "status": CANONICAL_STATUSES[i % 10],
+            "elapsed": f"{10 + (i % 40)}ms",
+            "size": 512 + (i % 1000),
+            "request_id": f"req_{i}",
+            "remote_host": f"192.168.1.{100 + (i % 155)}",
+            "user_agent": "test-agent/1.0",
+        },
+        separators=(",", ":"),
+    )
 
 
-def generate_http_log() -> str:
-    """Generate a realistic HTTP access log entry."""
+def message_line(i: int, base: datetime = MESSAGE_BASE_TS) -> str:
+    """A flexible Message-style app log line (the superset parse path)."""
+    module = MESSAGE_MODULES[i % len(MESSAGE_MODULES)]
     log = {
-        "timestamp": random_timestamp(),
-        "level": random.choice(["INFO", "WARN", "ERROR"]),
-        "message": f"HTTP {random.choice(HTTP_METHODS)} {random.choice(HTTP_PATHS)}",
-        "method": random.choice(HTTP_METHODS),
-        "url": random.choice(HTTP_PATHS),
-        "status": random.choice(HTTP_STATUS),
-        "elapsed": f"{random.randint(1, 2000)}ms",
-        "size": random.randint(100, 50000),
-        "request_id": random_request_id(),
-        "remote_host": f"10.0.{random.randint(1, 255)}.{random.randint(1, 255)}",
-        "user_agent": random.choice(USER_AGENTS),
-    }
-
-    # Sometimes add extra fields
-    if random.random() < 0.3:
-        log["user_id"] = random.randint(1000, 9999)
-    if random.random() < 0.2:
-        log["session_id"] = f"sess_{random.randint(100000, 999999)}"
-
-    return json.dumps(log)
-
-
-def generate_app_log() -> str:
-    """Generate a realistic application log entry."""
-    level = random.choice(LOG_LEVELS)
-    module = random.choice(MODULES)
-
-    if level in ["ERROR", "CRITICAL"]:
-        message = f"Error in {module}: {random.choice(ERROR_MESSAGES)}"
-    else:
-        actions = ["started", "completed", "cached", "validated", "processed"]
-        message = f"Operation {random.choice(actions)} successfully"
-
-    log = {
-        "timestamp": random_timestamp(),
-        "level": level,
-        "message": message,
+        "timestamp": fixed_timestamp(base, i),
+        "level": MESSAGE_LEVELS[i % 5],
+        "message": MESSAGE_LOGS[module],
         "module": module,
-        "request_id": random_request_id(),
     }
-
-    # Add file/line info sometimes
-    if random.random() < 0.4:
-        log["file"] = f"{module.split('.')[0]}.py"
-        log["line"] = random.randint(10, 500)
-
-    # Add extra context for errors
-    if level in ["ERROR", "CRITICAL"]:
-        log["error_code"] = f"E{random.randint(1000, 9999)}"
-        if random.random() < 0.5:
-            log["stack_trace"] = generate_stack_trace()
-
-    return json.dumps(log)
-
-
-def generate_db_log() -> str:
-    """Generate a database query log entry."""
-    queries = [
-        "SELECT * FROM users WHERE id = ?",
-        "INSERT INTO orders (user_id, total) VALUES (?, ?)",
-        "UPDATE products SET inventory = inventory - 1 WHERE id = ?",
-        "DELETE FROM sessions WHERE expires_at < NOW()",
-    ]
-
-    log = {
-        "timestamp": random_timestamp(),
-        "level": random.choice(["DEBUG", "INFO", "WARN"]),
-        "message": "Database query executed",
-        "module": "db.connection",
-        "query": random.choice(queries),
-        "elapsed": f"{random.randint(1, 500)}ms",
-        "rows_affected": random.randint(0, 100),
-        "request_id": random_request_id(),
-    }
-
-    return json.dumps(log)
+    # Cycle a few extra field shapes so cells vary.
+    shape = i % 4
+    if shape == 0:
+        log["user_id"] = 1000 + i
+        log["duration"] = f"{1 + (i % 50)}ms"
+    elif shape == 1:
+        log["memory_usage"] = f"{10 + (i % 80)}MB"
+    elif shape == 2:
+        log["cache_hit"] = i % 2 == 0
+    else:
+        log["request_id"] = f"req_{i}"
+    return json.dumps(log, separators=(",", ":"))
 
 
-def generate_stack_trace() -> str:
-    """Generate a realistic multi-line stack trace."""
-    lines = [
-        "Traceback (most recent call last):",
-        '  File "app.py", line 123, in handle_request',
-        "    result = process_data(data)",
-        '  File "processor.py", line 45, in process_data',
-        "    return validate_input(data)",
-        '  File "validator.py", line 78, in validate_input',
-        '    raise ValueError("Invalid input format")',
-        "ValueError: Invalid input format",
-    ]
-    return "\n".join(lines)
+def java_line(i: int, base: datetime = MIXED_BASE_TS) -> str:
+    """A log4j/slf4j-style Java record."""
+    return json.dumps(
+        {
+            "timestamp": fixed_timestamp(base, i),
+            "level": "DEBUG",
+            "message": f"Processing request {i} in com.example.service.UserService",
+            "logger": "com.example.service.UserService",
+            "thread": f"pool-1-thread-{1 + (i % 8)}",
+        },
+        separators=(",", ":"),
+    )
 
 
-def generate_plain_text() -> str:
-    """Generate plain text log entries (non-JSON)."""
-    templates = [
-        f"[{random_timestamp()}] {random.choice(LOG_LEVELS)}: {random.choice(ERROR_MESSAGES)}",
-        f"Starting server on port {random.randint(3000, 9000)}...",
-        f"Connected to database: postgresql://localhost:5432/app",
-        generate_stack_trace(),
-        f"Memory usage: {random.randint(50, 95)}% ({random.randint(500, 2000)}MB used)",
-        f"Processing batch of {random.randint(100, 1000)} items...",
-    ]
-    return random.choice(templates)
+def mixed_line(i: int) -> str:
+    """The mixed workload: ~10% Java, ~20% canonical, ~70% message."""
+    phase = i % 10
+    if phase == 0:
+        return java_line(i)
+    if phase in (1, 2):
+        return canonical_line(i, MIXED_BASE_TS)
+    return message_line(i, MIXED_BASE_TS)
 
 
-def generate_malformed_json() -> str:
-    """Generate malformed JSON to test error handling."""
-    malformed = [
-        '{"timestamp": "2023-01-01T10:00:00Z", "level": "INFO", "message": "truncated',
-        '{"timestamp": "2023-01-01T10:00:00Z", "level": "INFO", "message": "unescaped \\"quotes"}',
-        '{"timestamp": "2023-01-01T10:00:00Z", "level": "INFO", "message": "missing quote}',
-        '{timestamp: "2023-01-01T10:00:00Z", "level": "INFO"}',  # missing quotes on key
-        '{"timestamp": "2023-01-01T10:00:00Z", "level": "INFO", "message": "extra comma",}',
-    ]
-    return random.choice(malformed)
-
-
-def generate_log_line() -> str:
-    """Generate a single log line based on weighted distribution."""
-    rand = random.random()
-
-    if rand < 0.4:  # 40% HTTP logs
-        return generate_http_log()
-    elif rand < 0.7:  # 30% app logs
-        return generate_app_log()
-    elif rand < 0.8:  # 10% DB logs
-        return generate_db_log()
-    elif rand < 0.9:  # 10% plain text
-        return generate_plain_text()
-    else:  # 10% malformed JSON
-        return generate_malformed_json()
-
-
-def generate_log_file(filename: str, num_lines: int):
-    """Generate a log file with the specified number of lines."""
+def generate_deterministic(filename: str, num_lines: int, generator) -> None:
+    """Write a deterministic fixture, skipping if it already exists."""
+    if os.path.exists(filename):
+        print(f"  {filename} already exists; skipping (delete to regenerate)")
+        return
     print(f"Generating {filename} with {num_lines:,} lines...")
-
     with open(filename, "w") as f:
         for i in range(num_lines):
-            if i > 0 and i % 10000 == 0:
-                print(
-                    f"  Progress: {i:,}/{num_lines:,} lines ({i / num_lines * 100:.1f}%)"
-                )
-
-            line = generate_log_line()
-            f.write(line + "\n")
-
-    print(f"  Complete! Generated {filename}")
+            f.write(generator(i) + "\n")
+    print(f"  Complete!")
 
 
 def main():
-    """Generate benchmark test files."""
-    test_files = [
-        ("fixtures/benchmarks/small.log", 1_000),  # ~100KB
-        ("fixtures/benchmarks/medium.log", 100_000),  # ~10MB
-        ("fixtures/benchmarks/large.log", 1_000_000),  # ~100MB
+    """Generate the benchmark fixtures used by `just bench`."""
+    os.makedirs("fixtures/benchmarks", exist_ok=True)
+    fixtures = [
+        ("fixtures/benchmarks/test_mixed_1000000_lines.log", 1_000_000, mixed_line),
+        ("fixtures/benchmarks/test_canonical_120000_lines.log", 120_000, canonical_line),
+        ("fixtures/benchmarks/test_message_10000_lines.log", 10_000, message_line),
     ]
-
-    for filename, num_lines in test_files:
-        generate_log_file(filename, num_lines)
-
-    print("\nBenchmark test files generated successfully!")
-    print("Files created:")
-    for filename, num_lines in test_files:
-        print(f"  {filename}: {num_lines:,} lines")
+    for filename, num_lines, generator in fixtures:
+        generate_deterministic(filename, num_lines, generator)
+    print("\nDeterministic benchmark fixtures ready.")
 
 
 if __name__ == "__main__":
