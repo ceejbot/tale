@@ -21,7 +21,7 @@ pub struct BackSeekingProcessor {
     file: Option<File>,
     // `io::stdout().lock()` yields a `'static` guard — stdout is a process
     // global — so this processor never needs a lifetime parameter.
-    outlock: io::StdoutLock<'static>,
+    outlock: io::BufWriter<io::StdoutLock<'static>>,
     buffer: BytesMut,
     count: u16,
 }
@@ -87,7 +87,7 @@ impl BackSeekingProcessor {
             fpath,
             initial_file_size: file_size,
             file: None,
-            outlock: io::stdout().lock(),
+            outlock: crate::buffered_stdout(),
             buffer: BytesMut::with_capacity(OUTPUT_BUFFER_CAPACITY),
             count: 0,
         }

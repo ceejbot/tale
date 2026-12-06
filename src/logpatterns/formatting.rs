@@ -181,6 +181,19 @@ impl LayoutMetrics {
     }
 }
 
+/// Scratch buffer for rendering tabstop columns, reused across lines: the old
+/// code allocated a fresh `BytesMut` per line.
+fn with_column_scratch<R>(f: impl FnOnce(&mut BytesMut) -> R) -> R {
+    use std::cell::RefCell;
+    thread_local! {
+        static SCRATCH: RefCell<BytesMut> = RefCell::new(BytesMut::with_capacity(2048));
+    }
+    SCRATCH.with_borrow_mut(|buffer| {
+        buffer.clear();
+        f(buffer)
+    })
+}
+
 /// Render `cells` as elastic-tabstop columns and append the resulting lines to
 /// `buffer`, each preceded by `metrics.padding` spaces and a `COL_SEP`. Used by
 /// the variants that write a header line *first* and then the cells on
@@ -190,19 +203,20 @@ pub fn write_cells_with_padding(buffer: &mut BytesMut, cells: &[String], metrics
         return;
     }
 
-    let mut column_buffer = BytesMut::new();
-    super::columns::write_columns(&mut column_buffer, cells, metrics.max_message_width, 5);
+    with_column_scratch(|column_buffer| {
+        super::columns::write_columns(column_buffer, cells, metrics.max_message_width, 5);
 
-    let column_output = String::from_utf8_lossy(&column_buffer);
-    for line in column_output.lines() {
-        if line.trim().is_empty() {
-            continue;
+        let column_output = String::from_utf8_lossy(column_buffer);
+        for line in column_output.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            pad_spaces(buffer, metrics.padding);
+            buffer.extend_from_slice(COL_SEP.as_bytes());
+            buffer.extend_from_slice(line.as_bytes());
+            buffer.extend_from_slice(b"\n");
         }
-        pad_spaces(buffer, metrics.padding);
-        buffer.extend_from_slice(COL_SEP.as_bytes());
-        buffer.extend_from_slice(line.as_bytes());
-        buffer.extend_from_slice(b"\n");
-    }
+    });
 }
 
 /// Render a JSON scalar (or composite) with our color scheme:
@@ -327,22 +341,23 @@ where
         return buffer.len();
     }
 
-    let mut column_buffer = BytesMut::new();
-    super::columns::write_columns(&mut column_buffer, &cells, max_message_width, 5);
+    with_column_scratch(|column_buffer| {
+        super::columns::write_columns(column_buffer, &cells, max_message_width, 5);
 
-    let column_output = String::from_utf8_lossy(&column_buffer);
-    let mut first_line = true;
-    for line in column_output.lines() {
-        if first_line {
-            buffer.extend_from_slice(line.as_bytes());
-            first_line = false;
-        } else {
-            pad_spaces(buffer, padding);
-            buffer.extend_from_slice(COL_SEP.as_bytes());
-            buffer.extend_from_slice(line.as_bytes());
+        let column_output = String::from_utf8_lossy(column_buffer);
+        let mut first_line = true;
+        for line in column_output.lines() {
+            if first_line {
+                buffer.extend_from_slice(line.as_bytes());
+                first_line = false;
+            } else {
+                pad_spaces(buffer, padding);
+                buffer.extend_from_slice(COL_SEP.as_bytes());
+                buffer.extend_from_slice(line.as_bytes());
+            }
+            buffer.extend_from_slice(b"\n");
         }
-        buffer.extend_from_slice(b"\n");
-    }
+    });
 
     buffer.len()
 }

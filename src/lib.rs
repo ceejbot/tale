@@ -13,7 +13,7 @@
 //! `#[doc(hidden)]`; `TaleError` and the [`FileProcessor`] trait are the only
 //! pieces shaped as a reusable surface.
 
-use std::io::{self, Write};
+use std::io;
 
 use bytes::{Buf, BytesMut};
 use logpatterns::*;
@@ -46,29 +46,39 @@ pub use readers::FileProcessor;
 #[doc(hidden)]
 pub use readers::strategies::StaticStrategy;
 
-/// Write to a locked stdout, preserving the underlying `io::ErrorKind`.
+/// Capacity for the buffered stdout writer. Without it, `Stdout`'s internal
+/// line writer flushes a syscall for every newline — one per log line.
+pub(crate) const STDOUT_BUFFER_CAPACITY: usize = 64 * 1024;
+
+/// A stdout writer buffered well past the line length, so writes coalesce
+/// into ~64KB syscalls instead of one syscall per line.
+pub(crate) fn buffered_stdout() -> io::BufWriter<io::StdoutLock<'static>> {
+    io::BufWriter::with_capacity(STDOUT_BUFFER_CAPACITY, io::stdout().lock())
+}
+
+/// Write to an output writer, preserving the underlying `io::ErrorKind`.
 ///
 /// `IntoDiagnostic::into_diagnostic` flattens an `io::Error` into a stringly
 /// custom error, losing `ErrorKind::BrokenPipe` — which `main` relies on to
 /// exit quietly when a downstream consumer (`tale big.log | head`) closes the
 /// pipe on us. Use this (or [`flush_out`]) for every write to stdout.
 #[inline]
-pub(crate) fn write_out(outlock: &mut io::StdoutLock<'_>, bytes: &[u8]) -> Result<()> {
-    outlock.write_all(bytes).map_err(TaleError::from)?;
+pub(crate) fn write_out<W: io::Write>(out: &mut W, bytes: &[u8]) -> Result<()> {
+    out.write_all(bytes).map_err(TaleError::from)?;
     Ok(())
 }
 
-/// Flush a locked stdout, preserving `io::ErrorKind` the way [`write_out`]
+/// Flush an output writer, preserving `io::ErrorKind` the way [`write_out`]
 /// does.
 #[inline]
-pub(crate) fn flush_out(outlock: &mut io::StdoutLock<'_>) -> Result<()> {
-    outlock.flush().map_err(TaleError::from)?;
+pub(crate) fn flush_out<W: io::Write>(out: &mut W) -> Result<()> {
+    out.flush().map_err(TaleError::from)?;
     Ok(())
 }
 
 /// Process a single line of input (JSON or plain text) and write to output.
 #[inline]
-pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutLock<'_>) -> Result<()> {
+pub fn process_line<W: io::Write>(line: &str, buffer: &mut BytesMut, out: &mut W) -> Result<()> {
     match serde_json::from_str::<Printable<'_>>(line) {
         Ok(message) => {
             // Profile which variant was parsed (debug builds only for minimal
@@ -77,8 +87,8 @@ pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutL
             json_profiler::record_variant(&message);
 
             message.write(buffer);
-            write_out(outlock, buffer.chunk())?;
-            write_out(outlock, b"\n")?; // blank line between log entries
+            write_out(out, buffer.chunk())?;
+            write_out(out, b"\n")?; // blank line between log entries
             buffer.clear();
         }
         Err(_) => {
@@ -96,12 +106,12 @@ pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutL
                 json_profiler::record_variant(&printable);
 
                 printable.write(buffer);
-                write_out(outlock, buffer.chunk())?;
-                write_out(outlock, b"\n")?;
+                write_out(out, buffer.chunk())?;
+                write_out(out, b"\n")?;
                 buffer.clear();
             } else {
-                write_out(outlock, line.as_bytes())?;
-                write_out(outlock, b"\n")?;
+                write_out(out, line.as_bytes())?;
+                write_out(out, b"\n")?;
             }
         }
     }

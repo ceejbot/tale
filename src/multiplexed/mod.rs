@@ -1,6 +1,5 @@
 //! Weaving together output from more than one file.
 
-use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -53,7 +52,7 @@ pub fn handle_static(paths: Vec<PathBuf>) -> Result<()> {
     all_sourced_lines.sort_by_key(|line| line.sort_key());
 
     // Output the sorted lines using existing process_line function
-    let mut outlock = io::stdout().lock();
+    let mut outlock = crate::buffered_stdout();
     let mut buffer = BytesMut::with_capacity(2048);
 
     for wrapped in all_sourced_lines {
@@ -84,7 +83,7 @@ pub async fn handle_tailing(paths: Vec<PathBuf>) -> Result<()> {
 
     let mut watch_events = watcher.watch().await?;
 
-    let mut outlock = io::stdout().lock();
+    let mut outlock = crate::buffered_stdout();
 
     // Main coordination loop. Lines are pre-rendered inside `BatchedLine::new`,
     // so all this loop has to do is sort them by timestamp and ship the bytes.

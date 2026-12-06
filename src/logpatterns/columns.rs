@@ -51,6 +51,20 @@ pub fn write_columns(buffer: &mut BytesMut, cells: &[String], width: usize, padd
         }
     };
 
+    // Fast path: everything lands on a single row, and tabwriter's alignment
+    // for a one-row table is exactly `padding` spaces between cells. Write
+    // them directly and skip TabWriter's per-line buffer churn.
+    if num_cols == cells.len() {
+        for (i, cell) in cells.iter().enumerate() {
+            if i > 0 {
+                let len = buffer.len();
+                buffer.resize(len + padding, b' ');
+            }
+            buffer.extend_from_slice(cell.as_bytes());
+        }
+        return buffer.len() - start_len;
+    }
+
     let mut tw = TabWriter::new(vec![]).minwidth(0).padding(padding).ansi(true);
 
     for (i, cell) in cells.iter().enumerate() {

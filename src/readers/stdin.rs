@@ -39,7 +39,7 @@ pub fn handle_stdin() -> Result<()> {
 /// support
 pub struct StdinProcessor<'a> {
     inlock: io::StdinLock<'a>,
-    outlock: io::StdoutLock<'a>,
+    outlock: io::BufWriter<io::StdoutLock<'static>>,
     buffer: BytesMut,
     line: String,
     count: u16,
@@ -56,7 +56,7 @@ impl<'a> StdinProcessor<'a> {
     pub fn new() -> Self {
         Self {
             inlock: io::stdin().lock(),
-            outlock: io::stdout().lock(),
+            outlock: crate::buffered_stdout(),
             buffer: BytesMut::with_capacity(OUTPUT_BUFFER_CAPACITY),
             line: String::with_capacity(LINE_CAPACITY),
             count: 0,

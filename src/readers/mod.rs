@@ -17,7 +17,7 @@ mod chunked; // the chunked file processor
 mod stdin;
 pub mod strategies; // chunking strategies
 
-use std::io::{self, SeekFrom};
+use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
 
 pub use backseeking::*;
@@ -195,7 +195,7 @@ pub async fn handle_file(fpath: &Path) -> Result<()> {
 
             // Process remaining lines
             let mut buffer = BytesMut::with_capacity(OUTPUT_BUFFER_CAPACITY);
-            let mut outlock = io::stdout().lock();
+            let mut outlock = crate::buffered_stdout();
 
             processor
                 .process_lines(|line| process_line(line, &mut buffer, &mut outlock).map_err(tale_error_from_report))?;
@@ -206,7 +206,7 @@ pub async fn handle_file(fpath: &Path) -> Result<()> {
         // Zero offset or other cases: process entire file
         _ => {
             let mut buffer = BytesMut::with_capacity(OUTPUT_BUFFER_CAPACITY);
-            let mut outlock = io::stdout().lock();
+            let mut outlock = crate::buffered_stdout();
 
             processor
                 .process_lines(|line| process_line(line, &mut buffer, &mut outlock).map_err(tale_error_from_report))?;
