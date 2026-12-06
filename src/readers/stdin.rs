@@ -73,7 +73,7 @@ impl<'a> StdinProcessor<'a> {
     /// Flush output if we've processed enough lines
     pub fn flush_if_needed(&mut self) -> Result<()> {
         if self.count >= FLUSH_LINE_COUNT {
-            self.outlock.flush().into_diagnostic()?;
+            crate::flush_out(&mut self.outlock)?;
             self.count = 0;
         }
         Ok(())
@@ -81,7 +81,7 @@ impl<'a> StdinProcessor<'a> {
 
     /// Force flush output
     pub fn flush(&mut self) -> Result<()> {
-        self.outlock.flush().into_diagnostic()?;
+        crate::flush_out(&mut self.outlock)?;
         self.count = 0;
         Ok(())
     }

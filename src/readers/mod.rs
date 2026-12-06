@@ -17,14 +17,14 @@ mod chunked; // the chunked file processor
 mod stdin;
 pub mod strategies; // chunking strategies
 
-use std::io::{self, SeekFrom, Write};
+use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 
 pub use backseeking::*;
 pub use buffered::*;
 use bytes::BytesMut;
 pub use chunked::*;
-use miette::{IntoDiagnostic, Result};
+use miette::Result;
 use owo_colors::OwoColorize;
 pub use stdin::*;
 pub use strategies::*;
@@ -34,6 +34,20 @@ use crate::defaults::processing::*;
 use crate::errors::{FileError, TaleError, find_similar_files};
 use crate::multiplexed::watcher::{MultiFileWatcher, WatchEvent};
 use crate::{config, process_line};
+
+/// Convert a report back into a `TaleError` without losing the underlying
+/// `io::ErrorKind`. `process_line` returns a miette report wrapping a
+/// `TaleError` whose `io::Error` source carries the real kind — flattening it
+/// through `io::Error::other(e.to_string())` would erase `BrokenPipe`, which
+/// `main` needs to exit quietly on closed pipes.
+fn tale_error_from_report(report: miette::Report) -> TaleError {
+    for cause in report.chain() {
+        if let Some(io_err) = cause.downcast_ref::<std::io::Error>() {
+            return TaleError::from(std::io::Error::new(io_err.kind(), io_err.to_string()));
+        }
+    }
+    TaleError::from(std::io::Error::other(report.to_string()))
+}
 
 /// Wait for a file to be created when using sticky mode
 async fn wait_for_file_creation(target_path: &Path) -> Result<()> {
@@ -183,12 +197,10 @@ pub async fn handle_file(fpath: &Path) -> Result<()> {
             let mut buffer = BytesMut::with_capacity(OUTPUT_BUFFER_CAPACITY);
             let mut outlock = io::stdout().lock();
 
-            processor.process_lines(|line| {
-                process_line(line, &mut buffer, &mut outlock)
-                    .map_err(|e| TaleError::from(std::io::Error::other(e.to_string())))
-            })?;
+            processor
+                .process_lines(|line| process_line(line, &mut buffer, &mut outlock).map_err(tale_error_from_report))?;
 
-            outlock.flush().into_diagnostic()?;
+            crate::flush_out(&mut outlock)?;
         }
 
         // Zero offset or other cases: process entire file
@@ -196,12 +208,10 @@ pub async fn handle_file(fpath: &Path) -> Result<()> {
             let mut buffer = BytesMut::with_capacity(OUTPUT_BUFFER_CAPACITY);
             let mut outlock = io::stdout().lock();
 
-            processor.process_lines(|line| {
-                process_line(line, &mut buffer, &mut outlock)
-                    .map_err(|e| TaleError::from(std::io::Error::other(e.to_string())))
-            })?;
+            processor
+                .process_lines(|line| process_line(line, &mut buffer, &mut outlock).map_err(tale_error_from_report))?;
 
-            outlock.flush().into_diagnostic()?;
+            crate::flush_out(&mut outlock)?;
         }
     }
     Ok(())

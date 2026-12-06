@@ -284,6 +284,40 @@ fn stdin_negative_offset_shows_last_lines() {
     assert!(!text.contains("msg-00"), ":\n{text}");
 }
 
+/// When the downstream consumer closes the pipe (`tale big.log | head`),
+/// tale must die quietly with 141 (128 + SIGPIPE, matching tail) instead of
+/// printing a broken-pipe error report.
+#[test]
+fn closed_pipe_exits_quietly() {
+    // The formatted output of this fixture is ~7.5MB, far more than the 64KB
+    // pipe buffer, so tale is guaranteed to hit the closed pipe.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tale"))
+        .arg(fixture("benchmarks/test_mixed_50000_lines.log"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("failed to spawn tale");
+
+    // Read a little, then close the pipe by dropping our end.
+    let mut stdout = child.stdout.take().expect("stdout was piped");
+    let mut buffer = [0u8; 4096];
+    use std::io::Read;
+    let _ = stdout.read(&mut buffer);
+    drop(stdout);
+
+    let status = child.wait().expect("failed to wait for tale");
+    assert_eq!(status.code(), Some(141), "expected exit 141, got {status:?}");
+
+    // The stderr pipe may still have the child's end open; read what we can
+    // without blocking on a process that has exited.
+    if let Some(mut stderr) = child.stderr.take() {
+        let mut collected = Vec::new();
+        let _ = stderr.read_to_end(&mut collected);
+        let err = String::from_utf8_lossy(&collected);
+        assert!(!err.contains("Broken pipe"), "broken pipe leaked to stderr:\n{err}");
+    }
+}
+
 #[test]
 fn help_exits_successfully() {
     let out = run(&["--help"], None);

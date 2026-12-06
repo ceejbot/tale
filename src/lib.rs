@@ -17,7 +17,7 @@ use std::io::{self, Write};
 
 use bytes::{Buf, BytesMut};
 use logpatterns::*;
-use miette::{IntoDiagnostic, Result};
+use miette::Result;
 
 pub mod colors;
 pub mod config;
@@ -46,6 +46,26 @@ pub use readers::FileProcessor;
 #[doc(hidden)]
 pub use readers::strategies::StaticStrategy;
 
+/// Write to a locked stdout, preserving the underlying `io::ErrorKind`.
+///
+/// `IntoDiagnostic::into_diagnostic` flattens an `io::Error` into a stringly
+/// custom error, losing `ErrorKind::BrokenPipe` — which `main` relies on to
+/// exit quietly when a downstream consumer (`tale big.log | head`) closes the
+/// pipe on us. Use this (or [`flush_out`]) for every write to stdout.
+#[inline]
+pub(crate) fn write_out(outlock: &mut io::StdoutLock<'_>, bytes: &[u8]) -> Result<()> {
+    outlock.write_all(bytes).map_err(TaleError::from)?;
+    Ok(())
+}
+
+/// Flush a locked stdout, preserving `io::ErrorKind` the way [`write_out`]
+/// does.
+#[inline]
+pub(crate) fn flush_out(outlock: &mut io::StdoutLock<'_>) -> Result<()> {
+    outlock.flush().map_err(TaleError::from)?;
+    Ok(())
+}
+
 /// Process a single line of input (JSON or plain text) and write to output.
 #[inline]
 pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutLock<'_>) -> Result<()> {
@@ -57,8 +77,8 @@ pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutL
             json_profiler::record_variant(&message);
 
             message.write(buffer);
-            outlock.write_all(buffer.chunk()).into_diagnostic()?;
-            outlock.write_all(b"\n").into_diagnostic()?; // blank line between log entries
+            write_out(outlock, buffer.chunk())?;
+            write_out(outlock, b"\n")?; // blank line between log entries
             buffer.clear();
         }
         Err(_) => {
@@ -76,12 +96,12 @@ pub fn process_line(line: &str, buffer: &mut BytesMut, outlock: &mut io::StdoutL
                 json_profiler::record_variant(&printable);
 
                 printable.write(buffer);
-                outlock.write_all(buffer.chunk()).into_diagnostic()?;
-                outlock.write_all(b"\n").into_diagnostic()?;
+                write_out(outlock, buffer.chunk())?;
+                write_out(outlock, b"\n")?;
                 buffer.clear();
             } else {
-                outlock.write_all(line.as_bytes()).into_diagnostic()?;
-                outlock.write_all(b"\n").into_diagnostic()?;
+                write_out(outlock, line.as_bytes())?;
+                write_out(outlock, b"\n")?;
             }
         }
     }

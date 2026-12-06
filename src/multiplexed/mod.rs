@@ -1,11 +1,11 @@
 //! Weaving together output from more than one file.
 
-use std::io::{self, Write};
+use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use bytes::{Buf, BytesMut};
-use miette::{IntoDiagnostic, Result};
+use miette::Result;
 
 mod batch;
 mod file_state;
@@ -58,12 +58,12 @@ pub fn handle_static(paths: Vec<PathBuf>) -> Result<()> {
 
     for wrapped in all_sourced_lines {
         wrapped.write(&mut buffer);
-        outlock.write_all(buffer.chunk()).into_diagnostic()?;
-        outlock.write_all(b"\n").into_diagnostic()?; // blank line between log entries
+        crate::write_out(&mut outlock, buffer.chunk())?;
+        crate::write_out(&mut outlock, b"\n")?; // blank line between log entries
         buffer.clear();
     }
 
-    outlock.flush().into_diagnostic()?;
+    crate::flush_out(&mut outlock)?;
     Ok(())
 }
 
@@ -118,9 +118,9 @@ pub async fn handle_tailing(paths: Vec<PathBuf>) -> Result<()> {
                 match batch {
                     Some(sorted_lines) => {
                         for batched_line in sorted_lines {
-                            outlock.write_all(&batched_line.rendered).into_diagnostic()?;
+                            crate::write_out(&mut outlock, &batched_line.rendered)?;
                         }
-                        outlock.flush().into_diagnostic()?;
+                        crate::flush_out(&mut outlock)?;
                     }
                     None => break, // Batch processor stopped.
                 }

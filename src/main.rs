@@ -180,7 +180,22 @@ async fn main() -> MietteResult<()> {
         json_profiler::print_report();
     }
 
-    result
+    match result {
+        Ok(()) => Ok(()),
+        Err(report) => {
+            // A closed pipe downstream (`tale big.log | head`) is not an
+            // error: the consumer took what it wanted. Die quietly the way
+            // `tail` does instead of printing a miette report.
+            let broken_pipe = report
+                .chain()
+                .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+                .any(|err| err.kind() == std::io::ErrorKind::BrokenPipe);
+            if broken_pipe {
+                std::process::exit(141); // 128 + SIGPIPE, matching tail
+            }
+            Err(report)
+        }
+    }
 }
 
 #[cfg(test)]

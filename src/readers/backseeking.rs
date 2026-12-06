@@ -277,7 +277,7 @@ impl BackSeekingProcessor {
                     // EOF - no new data yet; flush pending output and poll
                     // again
                     if last_flush.elapsed() >= TAIL_FLUSH_INTERVAL {
-                        self.outlock.flush().into_diagnostic()?;
+                        crate::flush_out(&mut self.outlock)?;
                         last_flush = Instant::now();
                     }
                     std::thread::sleep(Duration::from_millis(100));
@@ -288,7 +288,7 @@ impl BackSeekingProcessor {
                     line.clear();
                     self.buffer.clear();
                     if last_flush.elapsed() >= TAIL_FLUSH_INTERVAL {
-                        self.outlock.flush().into_diagnostic()?;
+                        crate::flush_out(&mut self.outlock)?;
                         last_flush = Instant::now();
                     }
                 }
